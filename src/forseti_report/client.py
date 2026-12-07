@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
 from urllib.parse import urlencode, urlparse, urlunparse
 
 import httpx
+import yaml
 
 
 class ReportError(RuntimeError):
@@ -62,6 +63,15 @@ class ReportResponse:
     report_id: str
     status: str
     findings_summary: dict[str, int]
+
+
+def _decode_json_object(raw: bytes) -> dict[str, object]:
+    if not raw:
+        return {}
+    decoded: object = yaml.safe_load(raw.decode("utf-8"))
+    if not isinstance(decoded, dict):
+        return {}
+    return {str(k): v for k, v in decoded.items()}
 
 
 def normalize_ingest_url(url: str) -> str:
@@ -126,8 +136,8 @@ def fetch_oidc_token(
         msg = f"OIDC token endpoint returned HTTP {resp.status_code}"
         raise ReportError(msg)
 
-    body = resp.json()
-    token = body.get("value") if isinstance(body, dict) else None
+    body = _decode_json_object(resp.content)
+    token = body.get("value")
     if not isinstance(token, str) or not token:
         msg = "OIDC token endpoint response missing 'value'"
         raise ReportError(msg)
@@ -137,15 +147,13 @@ def fetch_oidc_token(
 
 
 def _parse_report_response(resp: httpx.Response) -> ReportResponse:
-    body: Any = {}
-    if resp.content:
-        body = resp.json()
-    if not isinstance(body, dict):
-        body = {}
+    body = _decode_json_object(resp.content)
     raw_summary = body.get("findings_summary")
     summary: dict[str, int] = {}
     if isinstance(raw_summary, dict):
-        summary = {str(k): int(v) for k, v in raw_summary.items()}
+        for key, value in raw_summary.items():
+            if isinstance(value, (int, float, str)):
+                summary[str(key)] = int(value)
     return ReportResponse(
         status_code=resp.status_code,
         report_id=str(body.get("report_id", "")),
@@ -155,14 +163,14 @@ def _parse_report_response(resp: httpx.Response) -> ReportResponse:
 
 
 def _sleep_backoff(attempt: int, options: PostOptions) -> None:
-    options.sleeper(options.base_delay_seconds * (2**attempt))
+    options.sleeper(options.base_delay_seconds * float(1 << attempt))
 
 
 def post_report(
     *,
     url: str,
     oidc_token: str,
-    payload: dict[str, Any],
+    payload: dict[str, object],
     client: httpx.Client,
     options: PostOptions | None = None,
 ) -> ReportResponse:
@@ -173,7 +181,7 @@ def post_report(
     Args:
         url (str): Forseti ingest URL (normalized via :func:`normalize_ingest_url`).
         oidc_token (str): Signed GitHub Actions OIDC bearer token.
-        payload (dict[str, Any]): Report payload v1 dictionary.
+        payload (dict[str, object]): Report payload v1 dictionary.
         client (httpx.Client): Configured ``httpx.Client`` instance.
         options (PostOptions | None): Optional timeout and retry configuration.
 
@@ -195,7 +203,10 @@ def post_report(
     for attempt in range(opts.max_retries + 1):
         try:
             resp = client.post(
-                endpoint, json=payload, headers=headers, timeout=opts.timeout_seconds
+                endpoint,
+                content=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                timeout=opts.timeout_seconds,
             )
         except httpx.HTTPError as exc:
             last_error = f"network error ({exc.__class__.__name__})"

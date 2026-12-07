@@ -13,6 +13,7 @@ from forseti_report.summary import (
 
 
 def test_summary_rendering_and_writing(tmp_path: Path) -> None:
+    """Summary markdown formats clean, findings, and failure outcomes and writes to disk."""
     resp_clean = ReportResponse(
         status_code=201, report_id="rep-1", status="accepted", findings_summary={}
     )

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import argparse
 import json
+import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from typing import Any
 from urllib.parse import parse_qs, urlparse
+
+import yaml
 
 
 class MockForsetiState:
@@ -16,16 +17,17 @@ class MockForsetiState:
         self.expected_request_token = expected_request_token
         self.minted_token = "mock.oidc.jwt"
         self.seen_hashes: set[str] = set()
-        self.received_payloads: list[dict[str, Any]] = []
+        self.received_payloads: list[dict[str, object]] = []
 
 
 class _MockHandler(BaseHTTPRequestHandler):
     state: MockForsetiState
 
-    def log_message(self, format: str, *args: Any) -> None:
-        return
+    def log_message(self, format: str, *args: object) -> None:
+        """Silence default stderr access logs during tests."""
+        del format, args
 
-    def _send_json(self, code: int, body: dict[str, Any]) -> None:
+    def _send_json(self, code: int, body: dict[str, object]) -> None:
         raw = json.dumps(body).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
@@ -44,6 +46,7 @@ class _MockHandler(BaseHTTPRequestHandler):
         self._send_json(200, {"value": self.state.minted_token})
 
     def do_GET(self) -> None:
+        """Handle GET requests for healthz, OIDC token minting, and recorded requests."""
         parsed = urlparse(self.path)
         if parsed.path == "/healthz":
             self._send_json(200, {"status": "ok"})
@@ -63,6 +66,7 @@ class _MockHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"error": "not found"})
 
     def do_POST(self) -> None:
+        """Handle POST requests to the mock Forseti report ingest endpoint."""
         parsed = urlparse(self.path)
         if parsed.path != "/api/v1/reports":
             self._send_json(404, {"error": "not found"})
@@ -72,7 +76,10 @@ class _MockHandler(BaseHTTPRequestHandler):
             self._send_json(401, {"error": "invalid bearer token"})
             return
         length = int(self.headers.get("Content-Length", "0"))
-        payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        decoded: object = yaml.safe_load(self.rfile.read(length).decode("utf-8"))
+        payload: dict[str, object] = (
+            {str(k): v for k, v in decoded.items()} if isinstance(decoded, dict) else {}
+        )
         self.state.received_payloads.append(payload)
         digest = str(payload.get("deviations_file_sha256", ""))
         code = 200 if digest in self.state.seen_hashes else 201
@@ -88,19 +95,46 @@ class _MockHandler(BaseHTTPRequestHandler):
 
 
 def make_handler(state: MockForsetiState) -> type[BaseHTTPRequestHandler]:
-    """Create a request handler class bound to ``state``."""
+    """Create a request handler class bound to ``state``.
+
+    Args:
+        state (MockForsetiState): Shared in-memory mock server state.
+
+    Returns:
+        type[BaseHTTPRequestHandler]: Subclass of ``BaseHTTPRequestHandler``.
+    """
     return type("BoundMockHandler", (_MockHandler,), {"state": state})
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Start the mock server on ``127.0.0.1``."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=18080)
-    parser.add_argument("--request-token", default="fake-request-token")
-    args = parser.parse_args(argv)
+def _parse_server_args(argv: list[str] | None) -> tuple[int, str]:
+    items = list(sys.argv[1:] if argv is None else argv)
+    port = 18080
+    token = "fake-request-token"
+    index = 0
+    while index < len(items):
+        item = items[index]
+        nxt = items[index + 1] if index + 1 < len(items) else ""
+        if item == "--port" and nxt:
+            port, index = int(nxt), index + 2
+        elif item == "--request-token" and nxt:
+            token, index = nxt, index + 2
+        else:
+            index += 1
+    return port, token
 
-    state = MockForsetiState(expected_request_token=args.request_token)
-    server = HTTPServer(("127.0.0.1", args.port), make_handler(state))
+
+def main(argv: list[str] | None = None) -> int:
+    """Start the mock server on ``127.0.0.1``.
+
+    Args:
+        argv (list[str] | None): Optional CLI argument list.
+
+    Returns:
+        int: Process exit code.
+    """
+    port, token = _parse_server_args(argv)
+    state = MockForsetiState(expected_request_token=token)
+    server = HTTPServer(("127.0.0.1", port), make_handler(state))
     try:
         server.serve_forever()
     except KeyboardInterrupt:

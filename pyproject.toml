@@ -21,6 +21,7 @@ dev = [
   "interrogate>=1.7.0",
   "jsonschema>=4.23.0",
   "mypy>=1.20.2",
+  "pip-audit>=2.9",
   "pydoclint>=0.6.0",
   "pylint>=3.0",
   "pytest>=8.0",
@@ -51,7 +52,7 @@ python_version = "3.13"
 strict = true
 explicit_package_bases = true
 namespace_packages = true
-mypy_path = ["src"]
+mypy_path = ["src", "scripts"]
 show_error_codes = true
 warn_unused_configs = true
 
@@ -79,7 +80,10 @@ max-line-length = 100
 [tool.pylint.main]
 ignore = [".venv", "build", "dist", "scripts"]
 py-version = "3.13"
-source-roots = ["src", "tests"]
+source-roots = ["src", "."]
+
+[tool.pylint.basic]
+good-names = ["do_GET", "do_POST"]
 
 [tool.pylint.messages_control]
 disable = ["too-few-public-methods", "unnecessary-ellipsis"]

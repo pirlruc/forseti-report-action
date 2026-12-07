@@ -7,26 +7,46 @@ Usage:
 
 from __future__ import annotations
 
-import argparse
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
 
-def parse_args(argv: list[str] | None) -> argparse.Namespace:
+@dataclass(frozen=True)
+class CliArgs:
+    """Typed CLI arguments for YAML validation."""
+
+    root: Path
+    globs: list[str]
+    files: list[str]
+
+
+def parse_args(argv: list[str] | None) -> CliArgs:
     """Parse CLI arguments."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path("."), help="Base directory")
-    parser.add_argument(
-        "--glob",
-        action="append",
-        default=[],
-        dest="globs",
-        help="Glob relative to --root (repeatable); must match at least one file",
-    )
-    parser.add_argument("files", nargs="*", help="Expected files relative to --root")
-    return parser.parse_args(argv)
+    items = list(sys.argv[1:] if argv is None else argv)
+    root = Path(".")
+    globs: list[str] = []
+    files: list[str] = []
+    index = 0
+    while index < len(items):
+        item = items[index]
+        nxt = items[index + 1] if index + 1 < len(items) else ""
+        if item == "--root" and nxt:
+            root, index = Path(nxt), index + 2
+        elif item.startswith("--root="):
+            root, index = Path(item.removeprefix("--root=")), index + 1
+        elif item == "--glob" and nxt:
+            globs.append(nxt)
+            index += 2
+        elif item.startswith("--glob="):
+            globs.append(item.removeprefix("--glob="))
+            index += 1
+        else:
+            files.append(item)
+            index += 1
+    return CliArgs(root=root, globs=globs, files=files)
 
 
 def _existing_files(root: Path, files: list[str]) -> tuple[list[Path], list[str]]:
@@ -71,7 +91,8 @@ def collect_paths(root: Path, files: list[str], globs: list[str]) -> list[Path]:
 def parse_files(paths: list[Path]) -> None:
     """Parse each YAML file with yaml.safe_load."""
     for path in paths:
-        yaml.safe_load(path.read_text(encoding="utf-8"))
+        _parsed: object = yaml.safe_load(path.read_text(encoding="utf-8"))
+        del _parsed
         print("ok", path)
 
 

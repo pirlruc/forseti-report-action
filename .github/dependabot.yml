@@ -20,6 +20,8 @@ updates:
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: all-dependencies
+    cooldown:
+      default-days: 7
     groups:
       security-updates:
         applies-to: security-updates
@@ -29,6 +31,8 @@ updates:
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: all-dependencies
+    cooldown:
+      default-days: 7
     groups:
       security-updates:
         applies-to: security-updates

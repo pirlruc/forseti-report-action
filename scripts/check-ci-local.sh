@@ -29,28 +29,53 @@ uv sync --frozen --all-groups
 echo "==> pytest (95% branch floor)"
 uv run pytest
 
-echo "==> mypy --strict"
-uv run mypy src tests
+echo "==> mypy --strict + any-exprs density"
+rm -rf /tmp/fra-mypy-any
+uv run mypy . \
+	--exclude '(\.devops|\.venv|docs/guardrails|\.github/scaffold)' \
+	--strict --show-error-codes \
+	--any-exprs-report /tmp/fra-mypy-any
+uv run python -c '
+from pathlib import Path
+lines = Path("/tmp/fra-mypy-any/any-exprs.txt").read_text(encoding="utf-8").splitlines()
+total = [ln for ln in lines if ln.strip().startswith("Total")]
+assert total, lines
+anys = int(total[-1].split()[1])
+print(f"mypy any-exprs total: {anys}")
+assert anys <= 1, f"too many Any expressions: {anys}\n" + "\n".join(lines)
+'
 
 echo "==> ruff check + format"
 uv run ruff check src tests scripts/lint-doc-links.py scripts/validate-yaml.py
 uv run ruff format --check src tests
 
 echo "==> pydoclint"
-uv run pydoclint --style=google src
+uv run pydoclint --style=google src tests
 
 echo "==> interrogate"
-uv run interrogate
+uv run interrogate -vv -e .venv -e docs -e .github -e build -e dist .
 
 echo "==> radon CC/MI"
-uv run radon cc -n C -s src
-uv run radon mi -n B -s src
+uv run python -c '
+import json, subprocess, sys
+cc = json.loads(subprocess.check_output(["uv", "run", "radon", "cc", "-j", "src", "tests"], text=True))
+bad_cc = [(p, b["name"], b["complexity"]) for p, bs in cc.items() for b in bs if b["complexity"] > 8]
+mi = json.loads(subprocess.check_output(["uv", "run", "radon", "mi", "-j", "src", "tests"], text=True))
+bad_mi = [(p, v["mi"]) for p, v in mi.items() if v["mi"] < 40.0]
+if bad_cc or bad_mi:
+    print("radon failures:", bad_cc, bad_mi, file=sys.stderr)
+    sys.exit(1)
+print("radon CC<=8 and MI>=40 passed for src and tests")
+'
 
 echo "==> bandit"
-uv run bandit -c pyproject.toml -ll -r src
+uv run bandit -c pyproject.toml -q -r src
 
 echo "==> pylint"
-uv run pylint src
+uv run pylint src tests
+
+echo "==> pip-audit"
+uv run pip-audit
 
 echo "==> submodule pins"
 sh scripts/check-submodule-pins.sh
@@ -70,6 +95,7 @@ fi
 
 echo "==> yaml parse"
 uv run python scripts/validate-yaml.py --root "${ROOT}" \
+	.syft.yaml \
 	action.yml \
 	docs/issues.yml \
 	docs/guardrail-deviations.yml \

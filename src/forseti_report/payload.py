@@ -5,11 +5,8 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import re
-import shutil
-import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -19,25 +16,49 @@ SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
 
-def normalize_dates(value: Any) -> Any:
+def normalize_dates(value: object) -> object:
     """Recursively convert ``datetime.date`` and ``datetime.datetime`` to ISO strings.
 
     Args:
-        value (Any): Parsed YAML scalar, mapping, or sequence.
+        value (object): Parsed YAML scalar, mapping, or sequence.
 
     Returns:
-        Any: Value with all date/datetime objects converted to ISO-8601 strings.
+        object: Value with all date/datetime objects converted to ISO-8601 strings.
     """
     if isinstance(value, (dt.date, dt.datetime)):
         return value.isoformat()
     if isinstance(value, dict):
-        return {k: normalize_dates(v) for k, v in value.items()}
+        return {str(k): normalize_dates(v) for k, v in value.items()}
     if isinstance(value, list):
         return [normalize_dates(v) for v in value]
     return value
 
 
-def load_deviations(path: Path) -> tuple[list[dict[str, Any]], str]:
+def _extract_deviation_entries(parsed: object, path: Path) -> list[dict[str, object]]:
+    if parsed is None:
+        return []
+    if not isinstance(parsed, dict):
+        msg = f"{path}: expected a YAML mapping"
+        raise ValueError(msg)
+
+    entries = parsed.get("deviations")
+    if entries is None:
+        return []
+    if not isinstance(entries, list):
+        msg = f"{path}: expected 'deviations' to be a list"
+        raise ValueError(msg)
+
+    normalized: list[dict[str, object]] = []
+    for entry in entries:
+        item = normalize_dates(entry)
+        if not isinstance(item, dict):
+            msg = f"{path}: every deviation entry must be a mapping"
+            raise ValueError(msg)
+        normalized.append({str(k): v for k, v in item.items()})
+    return normalized
+
+
+def load_deviations(path: Path) -> tuple[list[dict[str, object]], str]:
     """Load deviations from a YAML file and return normalized entries and SHA-256.
 
     A missing file is valid and returns an empty deviation list with the SHA-256
@@ -47,35 +68,15 @@ def load_deviations(path: Path) -> tuple[list[dict[str, Any]], str]:
         path (Path): Path to ``docs/guardrail-deviations.yml``.
 
     Returns:
-        tuple[list[dict[str, Any]], str]: Tuple of ``(deviations, sha256_hex)``.
-
-    Raises:
-        ValueError: If the YAML document is not a mapping or ``deviations`` is not a list.
+        tuple[list[dict[str, object]], str]: Tuple of ``(deviations, sha256_hex)``.
     """
     if not path.exists():
         return [], EMPTY_SHA256
 
     raw_bytes = path.read_bytes()
     digest = hashlib.sha256(raw_bytes).hexdigest()
-    parsed = yaml.safe_load(raw_bytes.decode("utf-8"))
-    if parsed is None:
-        return [], digest
-    if not isinstance(parsed, dict):
-        msg = f"{path}: expected a YAML mapping"
-        raise ValueError(msg)
-
-    entries = parsed.get("deviations")
-    if entries is None:
-        return [], digest
-    if not isinstance(entries, list):
-        msg = f"{path}: expected 'deviations' to be a list"
-        raise ValueError(msg)
-
-    normalized = [normalize_dates(entry) for entry in entries]
-    if any(not isinstance(item, dict) for item in normalized):
-        msg = f"{path}: every deviation entry must be a mapping"
-        raise ValueError(msg)
-    return normalized, digest
+    parsed: object = yaml.safe_load(raw_bytes.decode("utf-8"))
+    return _extract_deviation_entries(parsed, path), digest
 
 
 def parse_git_ls_tree(output: str) -> str | None:
@@ -94,17 +95,12 @@ def parse_git_ls_tree(output: str) -> str | None:
     return None
 
 
-def _run_git_ls_tree(repo_root: Path, guardrails_path: str) -> str:
-    git_bin = shutil.which("git")
-    if not git_bin:
-        return ""
-    proc = subprocess.run(
-        [git_bin, "-C", str(repo_root), "ls-tree", "HEAD", "--", guardrails_path],
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    return proc.stdout if proc.returncode == 0 else ""
+def _read_submodule_head(repo_root: Path, guardrails_path: str) -> str | None:
+    head_path = repo_root / ".git" / "modules" / guardrails_path / "HEAD"
+    if not head_path.is_file():
+        return None
+    sha = head_path.read_text(encoding="utf-8").strip().lower()
+    return sha if SHA40_RE.match(sha) else None
 
 
 def resolve_gitlink(
@@ -129,29 +125,30 @@ def resolve_gitlink(
     candidate = preset_commit.strip().lower()
     if SHA40_RE.match(candidate):
         return candidate
-    ls_runner = runner or _run_git_ls_tree
-    return parse_git_ls_tree(ls_runner(repo_root, guardrails_path))
+    if runner is not None:
+        return parse_git_ls_tree(runner(repo_root, guardrails_path))
+    return _read_submodule_head(repo_root, guardrails_path)
 
 
 def build_payload(
     *,
-    deviations: list[dict[str, Any]],
+    deviations: list[dict[str, object]],
     deviations_sha256: str,
     guardrails_commit: str | None,
     guardrails_path: str,
     generator: str = f"forseti-report-action@{__version__}",
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Assemble the Forseti report v1 JSON payload.
 
     Args:
-        deviations (list[dict[str, Any]]): Normalized list of deviation dictionaries.
+        deviations (list[dict[str, object]]): Normalized list of deviation dictionaries.
         deviations_sha256 (str): Hex SHA-256 digest of the deviations YAML file.
         guardrails_commit (str | None): 40-character guardrails gitlink SHA, or ``None``.
         guardrails_path (str): Relative path to the guardrails submodule.
         generator (str): Generator name and version string.
 
     Returns:
-        dict[str, Any]: Dictionary matching ``schema/report-v1.schema.json``.
+        dict[str, object]: Dictionary matching ``schema/report-v1.schema.json``.
     """
     return {
         "schema_version": 1,

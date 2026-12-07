@@ -47,6 +47,7 @@ jobs:
       shell_scripts: scripts/*.sh
       ruff_paths: scripts/lint-doc-links.py scripts/validate-yaml.py
       yaml_files: >-
+        .syft.yaml
         action.yml
         docs/issues.yml
         docs/guardrail-deviations.yml
@@ -159,9 +160,12 @@ jobs:
       - name: Verify received payloads via mock server
         run: |
           set -eu
-          curl -fsS http://127.0.0.1:18080/requests | python3 -c '
-          import json, sys
-          data = json.load(sys.stdin)
+          curl -fsS -o /tmp/selftest-requests.json http://127.0.0.1:18080/requests
+          python3 -c '
+          import json
+          from pathlib import Path
+
+          data = json.loads(Path("/tmp/selftest-requests.json").read_text(encoding="utf-8"))
           count = data["count"]
           assert count == 2, f"expected 2 payloads, got {count}"
           assert data["payloads"][0]["schema_version"] == 1, data["payloads"][0]
