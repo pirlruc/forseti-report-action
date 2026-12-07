@@ -1,0 +1,86 @@
+# Authored backlog for forseti-report-action.
+#
+# Schema: https://github.com/pirlruc/github-scaffold/blob/main/docs/issues-schema.md
+# Methodology: https://github.com/pirlruc/methodologies/tree/1.17.0/github-issue-adr
+#
+# `id` values are permanent: issues are matched by the [ID] in their title.
+
+milestones:
+  - name: Continuous improvement
+    epics:
+      - id: FRA-ACTION-001
+        status: open
+        title: Build the tag-time OIDC guardrails deviation report action (v1.0.0)
+        decision: >-
+          In the context of reporting consumer guardrail deviations to Forseti
+          at release time (REL-PUB-007), facing the need to avoid long-lived
+          secrets and avoid checking out private guardrails submodules, we
+          decided to ship a public composite GitHub Action backed by a
+          hash-locked uv Python package using GitHub Actions OIDC and
+          git ls-tree HEAD, to achieve zero-secret non-blocking reporting,
+          accepting a small Python runtime dependency (PyYAML) and uv startup
+          time on the runner.
+        overview:
+          problem: >-
+            Consuming repositories need a reusable, zero-secret GitHub Action
+            that reads docs/guardrail-deviations.yml and the docs/guardrails
+            gitlink and posts payload v1 to Forseti on tag pushes.
+          goal: >-
+            Deliver action.yml, src/forseti_report/, schema/report-v1.schema.json,
+            95%+ branch-covered offline tests, a CI selftest job, and signed
+            release v1.0.0.
+        acceptance_criteria:
+          - action.yml is a composite action pinned by SHA with inputs url, audience, deviations-file, guardrails-path, fail-on-error, and timeout-seconds
+          - Report script reads YAML (empty list when missing), resolves gitlink via git ls-tree HEAD, masks OIDC token, retries 5xx/connection errors 3 times with backoff (never 4xx), writes $GITHUB_STEP_SUMMARY, and respects fail-on-error
+          - Offline pytest suite meets 95% branch coverage, mypy strict, ruff, interrogate, radon, and bandit gates
+          - Selftest CI job runs the composite action against a local mock server
+          - Release v1.0.0 is tagged and signed via common-release-sign
+        guardrail_refs:
+          - REL-PUB-007
+          - PY-TEST-002
+          - PY-TEST-007
+          - PY-CPLX-001
+          - PY-CPLX-002
+          - PY-DOC-001
+          - CI-001
+          - CI-008
+          - CI-034
+          - CI-038
+          - SC-SIGN-001
+        tasks:
+          - id: FRA-ACTION-001-T1
+            status: open
+            title: Implement composite action, payload schema, report package, and tests
+            instructions:
+              files:
+                - action.yml
+                - pyproject.toml
+                - uv.lock
+                - schema/report-v1.schema.json
+                - src/forseti_report/
+                - tests/
+            verification:
+              - uv run pytest --cov=forseti_report --cov-branch --cov-fail-under=95
+            guardrail_refs:
+              - REL-PUB-007
+              - PY-TEST-002
+              - PY-TEST-007
+              - PY-CPLX-001
+              - PY-DOC-001
+          - id: FRA-ACTION-001-T2
+            status: open
+            title: Wire CI reusable workflows, selftest job, local parity, and signed release workflow
+            instructions:
+              files:
+                - .github/workflows/ci.yml
+                - .github/workflows/release.yml
+                - .github/dependabot.yml
+                - scripts/check-ci-local.sh
+                - scripts/check-ci-docker.sh
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - CI-008
+              - CI-034
+              - CI-038
+              - SC-SIGN-001
