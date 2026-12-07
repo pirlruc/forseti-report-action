@@ -1,0 +1,7 @@
+# zizmor 1.32 flags workspace-relative uses: ./... (self-repository).
+# GitHub's replacement is uses: $/..., but actionlint 1.7.12 still rejects
+# that form (rhysd/actionlint#732). Ignore until actionlint supports it.
+rules:
+  self-repository:
+    ignore:
+      - ci.yml

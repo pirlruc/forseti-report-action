@@ -1,0 +1,73 @@
+name: "Forseti Guardrails Report"
+description: "Report docs/guardrail-deviations.yml to the Forseti guardrails tracker via GitHub Actions OIDC (REL-PUB-007)."
+
+inputs:
+  url:
+    description: "Forseti ingest URL (base URL or full /api/v1/reports endpoint)."
+    required: true
+  audience:
+    description: "OIDC audience claim (defaults to url when empty)."
+    required: false
+    default: ""
+  deviations-file:
+    description: "Path to the guardrail deviations YAML file."
+    required: false
+    default: "docs/guardrail-deviations.yml"
+  guardrails-path:
+    description: "Path to the docs/guardrails submodule gitlink."
+    required: false
+    default: "docs/guardrails"
+  fail-on-error:
+    description: "Fail the workflow step on error instead of warning and exiting 0."
+    required: false
+    default: "false"
+  timeout-seconds:
+    description: "HTTP request timeout in seconds."
+    required: false
+    default: "20"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Verify OIDC token permissions
+      shell: bash
+      env:
+        INPUT_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+      run: |
+        set -euo pipefail
+        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+          msg="Forseti report skipped: ACTIONS_ID_TOKEN_REQUEST_URL or ACTIONS_ID_TOKEN_REQUEST_TOKEN is unset (grant id-token: write on this job)."
+          if [ "${INPUT_FAIL_ON_ERROR}" = "true" ]; then
+            echo "::error::${msg}"
+            exit 1
+          fi
+          echo "::warning::${msg}"
+          echo "FORSETI_SKIP=1" >> "${GITHUB_ENV}"
+        fi
+
+    - name: Set up uv
+      if: env.FORSETI_SKIP != '1'
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        python-version: "3.13"
+
+    - name: Report deviations to Forseti
+      if: env.FORSETI_SKIP != '1'
+      shell: bash
+      env:
+        FORSETI_INPUT_URL: ${{ inputs.url }}
+        FORSETI_INPUT_AUDIENCE: ${{ inputs.audience }}
+        FORSETI_INPUT_DEVIATIONS_FILE: ${{ inputs.deviations-file }}
+        FORSETI_INPUT_GUARDRAILS_PATH: ${{ inputs.guardrails-path }}
+        FORSETI_INPUT_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+        FORSETI_INPUT_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
+      run: |
+        set -euo pipefail
+        guardrails_commit=""
+        if tree_line="$(git ls-tree HEAD -- "${FORSETI_INPUT_GUARDRAILS_PATH}" 2>/dev/null || true)"; then
+          if [ -n "${tree_line}" ]; then
+            guardrails_commit="$(printf '%s\n' "${tree_line}" | awk '$2 == "commit" { print $3; exit }')"
+          fi
+        fi
+        export FORSETI_GUARDRAILS_COMMIT="${guardrails_commit}"
+        uv run --frozen --project "${GITHUB_ACTION_PATH}" python -m forseti_report

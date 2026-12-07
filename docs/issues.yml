@@ -9,7 +9,7 @@ milestones:
   - name: Continuous improvement
     epics:
       - id: FRA-ACTION-001
-        status: open
+        status: done
         title: Build the tag-time OIDC guardrails deviation report action (v1.0.0)
         decision: >-
           In the context of reporting consumer guardrail deviations to Forseti
@@ -49,7 +49,7 @@ milestones:
           - SC-SIGN-001
         tasks:
           - id: FRA-ACTION-001-T1
-            status: open
+            status: done
             title: Implement composite action, payload schema, report package, and tests
             instructions:
               files:
@@ -68,7 +68,7 @@ milestones:
               - PY-CPLX-001
               - PY-DOC-001
           - id: FRA-ACTION-001-T2
-            status: open
+            status: done
             title: Wire CI reusable workflows, selftest job, local parity, and signed release workflow
             instructions:
               files:

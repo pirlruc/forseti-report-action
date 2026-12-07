@@ -1,0 +1,46 @@
+# Signed GitHub Release on annotated semver tags (REL-PUB-001, SC-SIGN-001).
+name: release
+
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+
+# CI-002
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+# CI-025
+permissions: {}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5 # CI-003
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Upload canonical payload schema for release signing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: schema/report-v1.schema.json
+          retention-days: 1 # CI-041
+
+  release-sign:
+    needs: [prepare]
+    permissions:
+      contents: write
+      id-token: write # CI-038: keyless cosign signing + provenance
+      attestations: write
+    uses: pirlruc/commondevops/.github/workflows/common-release-sign.yml@1a22d46de18ac1d0d427c708d455329da387fada # v6.19.0
+    with:
+      tag: ${{ github.ref_name }}
+      release_artifact: release-assets
+      release_files: report-v1.schema.json
+      sign: true
