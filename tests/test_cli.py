@@ -135,6 +135,12 @@ def test_run_report_against_live_mock_server(tmp_path: Path) -> None:
         assert run_report(env, repo_root=tmp_path, deps=RuntimeDeps(stdout=lines_2.append)) == 0
         assert any("http=200" in line for line in lines_2)
         assert len(state.received_payloads) == 2
+
+        resp = httpx.get(f"http://127.0.0.1:{port}/requests", timeout=5.0)
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["count"] == 2
+        assert body["payloads"][0]["schema_version"] == 1
     finally:
         server.shutdown()
         server.server_close()

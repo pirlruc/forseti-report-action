@@ -51,6 +51,15 @@ class _MockHandler(BaseHTTPRequestHandler):
         if parsed.path == "/oidc":
             self._handle_oidc(parsed.query)
             return
+        if parsed.path == "/requests":
+            self._send_json(
+                200,
+                {
+                    "count": len(self.state.received_payloads),
+                    "payloads": self.state.received_payloads,
+                },
+            )
+            return
         self._send_json(404, {"error": "not found"})
 
     def do_POST(self) -> None:

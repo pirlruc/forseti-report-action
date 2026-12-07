@@ -138,7 +138,7 @@ jobs:
           echo "error: mock server did not become ready" >&2
           exit 1
 
-      - name: Run composite action against mock server
+      - name: Run composite action against mock server (first report -> 201)
         uses: ./
         env:
           ACTIONS_ID_TOKEN_REQUEST_URL: http://127.0.0.1:18080/oidc
@@ -147,12 +147,27 @@ jobs:
           url: http://127.0.0.1:18080
           fail-on-error: "true"
 
-      - name: Verify step summary output
+      - name: Run composite action against mock server (idempotent -> 200)
+        uses: ./
+        env:
+          ACTIONS_ID_TOKEN_REQUEST_URL: http://127.0.0.1:18080/oidc
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: fake-request-token
+        with:
+          url: http://127.0.0.1:18080
+          fail-on-error: "true"
+
+      - name: Verify received payloads via mock server
         run: |
           set -eu
-          grep -F "rep-selftest-001" "${GITHUB_STEP_SUMMARY}"
-          grep -F "| HTTP status |" "${GITHUB_STEP_SUMMARY}"
-          grep -F "201" "${GITHUB_STEP_SUMMARY}"
+          curl -fsS http://127.0.0.1:18080/requests | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          count = data["count"]
+          assert count == 2, f"expected 2 payloads, got {count}"
+          assert data["payloads"][0]["schema_version"] == 1, data["payloads"][0]
+          assert data["payloads"][1]["schema_version"] == 1, data["payloads"][1]
+          print("Verified 2 accepted payloads with schema_version=1")
+          '
 
       - name: Stop mock server
         if: always()
