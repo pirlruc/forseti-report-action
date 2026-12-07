@@ -69,6 +69,7 @@ testpaths = ["tests"]
 [tool.coverage.run]
 branch = true
 source = ["forseti_report"]
+omit = ["tests/*", "scripts/*"]
 
 [tool.coverage.report]
 fail_under = 95
