@@ -3,7 +3,7 @@
 Living snapshot for the next agent. The authored backlog is [`docs/issues.yml`](docs/issues.yml). Do not copy it here.
 
 **Last updated:** 2026-12-07
-**Last agent focus:** Implemented `FRA-ACTION-001` (`action.yml`, `src/forseti_report/`, `schema/report-v1.schema.json`, offline tests at 98.48% branch coverage, CI + selftest + signed release workflows) on `feature-report-action`.
+**Last agent focus:** Released `v1.0.0` (`be83406ed996a7279776faa8d359a884fbe90ef7`) with signed release assets and SLSA provenance attestation (`FRA-ACTION-001`).
 
 ---
 
@@ -25,7 +25,7 @@ Public composite GitHub Action (`pirlruc/forseti-report-action`) that reports a 
 | Item | Status |
 |------|--------|
 | Initial scaffold seed (`main`) | done (`c968072`) |
-| `FRA-ACTION-001` (`v1.0.0`) | ready for PR (`feature-report-action`); local parity green |
+| `FRA-ACTION-001` (`v1.0.0`) | done (PR #1, tag `v1.0.0` @ `be83406ed996a7279776faa8d359a884fbe90ef7`, signed release verified) |
 
 ## Verification
 
@@ -41,7 +41,6 @@ sh scripts/check-ci-local.sh
 
 ## Suggested next work
 
-- Set `GUARDRAILS_READ_TOKEN` secret and branch ruleset on `pirlruc/forseti-report-action`, push `feature-report-action`, merge, and tag `v1.0.0`.
 - Re-sync `.github/scaffold` to `1.20.0` once released.
 
-*Last updated: 2026-12-07 — implemented `FRA-ACTION-001` on `feature-report-action`.*
+*Last updated: 2026-12-07 — recorded `v1.0.0` tag SHA (`be83406ed996a7279776faa8d359a884fbe90ef7`).*
