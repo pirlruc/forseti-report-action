@@ -11,8 +11,8 @@ GR_TAG="1.21.0"
 GR_EXPECT="8dc0fe022d8a87232ed30ecd394295bd99d2864b"
 
 # Peeled commit for annotated tag github-scaffold 1.19.0.
-SC_TAG="1.19.0"
-SC_EXPECT="129389463cf529e07c137514683cee495f8107c5"
+SC_TAG="1.20.0"
+SC_EXPECT="34a6801ce1fb5a65c2ee8b1ed45fb0bdb61a89a8"
 
 gr="$(git rev-parse 'HEAD:docs/guardrails')"
 if [ "${gr}" != "${GR_EXPECT}" ]; then
