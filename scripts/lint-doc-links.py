@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Vendored from pirlruc/methodologies@1.16.0 common/scripts/lint-doc-links.py
+# Vendored from pirlruc/methodologies@1.17.0 common/scripts/lint-doc-links.py
 """Validate relative markdown and Cursor-rule links under the repository root.
 
 Root resolution (first match wins): ``--root``, ``CONSUMING_REPO_ROOT``,
