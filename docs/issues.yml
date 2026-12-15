@@ -84,3 +84,49 @@ milestones:
               - CI-034
               - CI-038
               - SC-SIGN-001
+
+      - id: FRA-ACTION-002
+        status: done
+        title: Harden action runtime, URL normalization, and Scorecard (v1.0.1)
+        decision: >-
+          In the context of consumer tag-time execution of forseti-report-action,
+          facing dev-dependency installation on every run, path-prefixed base URLs
+          not appending /api/v1/reports, and YAML parsing of JSON responses, we
+          decided to pass --no-dev to uv run, normalize path-prefixed URLs, and
+          decode with json.loads, to achieve faster hermetic runs and correct
+          routing, accepting no runtime overhead.
+        overview:
+          problem: >-
+            action.yml installed dev groups on consumer runners, normalize_ingest_url
+            skipped /api/v1/reports on path-prefixed URLs, and _decode_json_object
+            used yaml.safe_load.
+          goal: >-
+            Ship v1.0.1 with --no-dev, path-prefixed URL normalization, json.loads
+            decoding, ruff 0.17.6, and scheduled OpenSSF Scorecard.
+        acceptance_criteria:
+          - action.yml runs uv run --frozen --no-dev
+          - normalize_ingest_url appends /api/v1/reports to path-prefixed URLs
+          - sh scripts/check-ci-local.sh passes
+        guardrail_refs:
+          - CI-008
+          - CI-034
+          - PY-TEST-002
+          - REL-PUB-007
+        tasks:
+          - id: FRA-ACTION-002-T1
+            status: done
+            title: Apply --no-dev, URL normalization, json.loads, ruff 0.17.6, and scorecard
+            instructions:
+              files:
+                - action.yml
+                - src/forseti_report/client.py
+                - pyproject.toml
+                - uv.lock
+                - .github/workflows/scorecard.yml
+                - tests/test_client_post.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - CI-008
+              - CI-034
+              - PY-TEST-002

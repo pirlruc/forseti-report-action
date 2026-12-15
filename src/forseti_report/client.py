@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from urllib.parse import urlencode, urlparse, urlunparse
 
 import httpx
-import yaml
 
 
 class ReportError(RuntimeError):
@@ -68,7 +67,10 @@ class ReportResponse:
 def _decode_json_object(raw: bytes) -> dict[str, object]:
     if not raw:
         return {}
-    decoded: object = yaml.safe_load(raw.decode("utf-8"))
+    try:
+        decoded: object = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {}
     if not isinstance(decoded, dict):
         return {}
     return {str(k): v for k, v in decoded.items()}
@@ -91,8 +93,8 @@ def normalize_ingest_url(url: str) -> str:
         msg = f"invalid Forseti URL: {url!r}"
         raise ReportError(msg)
     path = parsed.path.rstrip("/")
-    if not path:
-        path = "/api/v1/reports"
+    if not path.endswith("/api/v1/reports"):
+        path = f"{path}/api/v1/reports"
     return urlunparse(parsed._replace(path=path))
 
 

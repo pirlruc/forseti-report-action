@@ -2,8 +2,8 @@
 
 Living snapshot for the next agent. The authored backlog is [`docs/issues.yml`](docs/issues.yml). Do not copy it here.
 
-**Last updated:** 2026-12-07
-**Last agent focus:** Released `v1.0.0` (`be83406ed996a7279776faa8d359a884fbe90ef7`) with signed release assets and SLSA provenance attestation (`FRA-ACTION-001`).
+**Last updated:** 2026-12-15
+**Last agent focus:** Runtime `--no-dev`, URL path normalization, `json.loads` decoding, `ruff 0.17.6`, and OpenSSF Scorecard (`FRA-ACTION-002`) for `v1.0.1`.
 
 ---
 
@@ -42,4 +42,4 @@ sh scripts/check-ci-local.sh
 
 - Consumer adoption via `github-scaffold` `1.20.0` `--with-report` (Wave 2).
 
-*Last updated: 2026-12-08 — re-synced `.github/scaffold` to `1.20.0` (`34a6801ce1fb5a65c2ee8b1ed45fb0bdb61a89a8`).*
+*Last updated: 2026-12-15 — `v1.0.1` (`FRA-ACTION-002`): `--no-dev` in `action.yml`, path-prefixed URL normalization, `json.loads` decoding, `ruff 0.17.6`, and `common-scorecard.yml`.*
