@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from forseti_report.client import PostOptions, ReportError, post_report
+from forseti_report.client import PostOptions, ReportError, normalize_ingest_url, post_report
 
 
 def _no_sleep() -> PostOptions:
@@ -91,3 +91,20 @@ def test_post_report_handles_empty_or_non_dict_body() -> None:
         resp2 = post_report(url=url, oidc_token="tok", payload={}, client=client)
     assert resp2.status_code == 200
     assert resp2.report_id == ""
+
+
+def test_normalize_ingest_url_and_invalid_json() -> None:
+    """Path-prefixed URLs append /api/v1/reports and malformed JSON returns defaults."""
+    assert normalize_ingest_url("https://host/forseti") == "https://host/forseti/api/v1/reports"
+    assert (
+        normalize_ingest_url("https://host/forseti/api/v1/reports/")
+        == "https://host/forseti/api/v1/reports"
+    )
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda _r: httpx.Response(200, content=b"{bad"))
+    ) as client:
+        resp = post_report(
+            url="https://forseti.example/forseti", oidc_token="tok", payload={}, client=client
+        )
+    assert resp.status_code == 200
+    assert resp.report_id == ""

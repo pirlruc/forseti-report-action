@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-15
+
+### Fixed
+
+- `action.yml` passes `--no-dev` to `uv run` so consumer tag pushes do not install development dependencies.
+- `normalize_ingest_url` appends `/api/v1/reports` when given a base URL with a path prefix (for example `https://host/forseti`).
+- `_decode_json_object` handles malformed UTF-8/JSON payloads safely with default empty objects.
+
+### Added
+
+- Scheduled OpenSSF Scorecard workflow (`.github/workflows/scorecard.yml`).
+
+### Changed
+
+- Bumped `ruff` to `0.17.6` in `pyproject.toml` and `uv.lock`.
+
 ## [1.0.0] - 2026-12-07
 
 ### Added

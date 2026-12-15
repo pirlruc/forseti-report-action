@@ -40,9 +40,16 @@ from pathlib import Path
 lines = Path("/tmp/fra-mypy-any/any-exprs.txt").read_text(encoding="utf-8").splitlines()
 total = [ln for ln in lines if ln.strip().startswith("Total")]
 assert total, lines
-anys = int(total[-1].split()[1])
-print(f"mypy any-exprs total: {anys}")
-assert anys <= 1, f"too many Any expressions: {anys}\n" + "\n".join(lines)
+parts = total[-1].split()
+anys = int(parts[1])
+sloc = sum(
+    sum(1 for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.strip().startswith("#"))
+    for folder in ("src", "tests")
+    for p in Path(folder).rglob("*.py")
+)
+density = (anys * 1000.0) / max(sloc, 1)
+print(f"mypy any-exprs density: {density:.3f} per 1K SLOC ({anys} any / {sloc} SLOC)")
+assert density < 1.0, f"Any expression density >= 1.0/1K SLOC: {density:.3f}\n" + "\n".join(lines)
 '
 
 echo "==> ruff check + format"

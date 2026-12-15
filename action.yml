@@ -70,4 +70,4 @@ runs:
           fi
         fi
         export FORSETI_GUARDRAILS_COMMIT="${guardrails_commit}"
-        uv run --frozen --project "${GITHUB_ACTION_PATH}" python -m forseti_report
+        uv run --frozen --no-dev --project "${GITHUB_ACTION_PATH}" python -m forseti_report
