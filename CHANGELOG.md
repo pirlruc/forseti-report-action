@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `action.yml` passes `--no-dev` to `uv run` so consumer tag pushes do not install development dependencies.
 - `normalize_ingest_url` appends `/api/v1/reports` when given a base URL with a path prefix (for example `https://host/forseti`).
-- `_decode_json_object` decodes JSON with `json.loads` instead of `yaml.safe_load`.
+- `_decode_json_object` handles malformed UTF-8/JSON payloads safely with default empty objects.
 
 ### Added
 

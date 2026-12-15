@@ -42,10 +42,14 @@ total = [ln for ln in lines if ln.strip().startswith("Total")]
 assert total, lines
 parts = total[-1].split()
 anys = int(parts[1])
-exprs = int(parts[2])
-density = anys / exprs if exprs else 0.0
-print(f"mypy any-exprs total: {anys}/{exprs} ({density:.4%})")
-assert density < 0.01, f"Any expression density >= 1%: {density:.4%}\n" + "\n".join(lines)
+sloc = sum(
+    sum(1 for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip() and not ln.strip().startswith("#"))
+    for folder in ("src", "tests")
+    for p in Path(folder).rglob("*.py")
+)
+density = (anys * 1000.0) / max(sloc, 1)
+print(f"mypy any-exprs density: {density:.3f} per 1K SLOC ({anys} any / {sloc} SLOC)")
+assert density < 1.0, f"Any expression density >= 1.0/1K SLOC: {density:.3f}\n" + "\n".join(lines)
 '
 
 echo "==> ruff check + format"

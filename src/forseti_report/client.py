@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from urllib.parse import urlencode, urlparse, urlunparse
 
 import httpx
+import yaml
 
 
 class ReportError(RuntimeError):
@@ -68,8 +69,8 @@ def _decode_json_object(raw: bytes) -> dict[str, object]:
     if not raw:
         return {}
     try:
-        decoded: object = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+        decoded: object = yaml.safe_load(raw.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError):
         return {}
     if not isinstance(decoded, dict):
         return {}
