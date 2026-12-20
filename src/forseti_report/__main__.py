@@ -15,6 +15,7 @@ from forseti_report.client import (
     OidcRequest,
     PostOptions,
     ReportError,
+    escape_annotation,
     fetch_oidc_token,
     post_report,
 )
@@ -154,23 +155,28 @@ def _execute(cfg: ActionConfig, client: httpx.Client, deps: RuntimeDeps) -> int:
         guardrails_commit=gr_commit,
         guardrails_path=cfg.target.guardrails_path,
     )
-    token = fetch_oidc_token(
-        cfg.oidc,
-        timeout_seconds=cfg.timeout_seconds,
-        client=client,
-        mask_writer=deps.stdout,
-    )
+
+    def mint_token() -> str:
+        return fetch_oidc_token(
+            cfg.oidc,
+            timeout_seconds=cfg.timeout_seconds,
+            client=client,
+            mask_writer=deps.stdout,
+        )
+
     response = post_report(
         url=cfg.url,
-        oidc_token=token,
+        token_provider=mint_token,
         payload=payload,
         client=client,
         options=PostOptions(timeout_seconds=cfg.timeout_seconds, sleeper=deps.sleeper),
     )
     write_step_summary(cfg.summary_path, format_success_summary(response, len(deviations)))
     deps.stdout(
-        f"Forseti report submitted: status={response.status} "
-        f"http={response.status_code} report_id={response.report_id}"
+        escape_annotation(
+            f"Forseti report submitted: status={response.status} "
+            f"http={response.status_code} report_id={response.report_id}"
+        )
     )
     return 0
 
@@ -207,10 +213,11 @@ def run_report(
     except (ReportError, ValueError, OSError) as exc:
         message = str(exc)
         write_step_summary(summary_path, format_failure_summary(message))
+        annotation = escape_annotation(message)
         if fail_on_error:
-            runtime.stdout(f"::error::Forseti report failed: {message}")
+            runtime.stdout(f"::error::Forseti report failed: {annotation}")
             return 1
-        runtime.stdout(f"::warning::Forseti report failed (non-blocking): {message}")
+        runtime.stdout(f"::warning::Forseti report failed (non-blocking): {annotation}")
         return 0
 
 
