@@ -9,7 +9,11 @@ from dataclasses import dataclass
 from urllib.parse import urlencode, urlparse, urlunparse
 
 import httpx
-import yaml
+
+# Longest wait accepted from a Retry-After header, so a job cannot stall on it.
+MAX_RETRY_AFTER_SECONDS = 60.0
+
+_load_json: Callable[[str], object] = json.loads
 
 
 class ReportError(RuntimeError):
@@ -65,12 +69,24 @@ class ReportResponse:
     findings_summary: dict[str, int]
 
 
+def escape_annotation(message: str) -> str:
+    """Escape a message for a GitHub Actions workflow command.
+
+    Args:
+        message (str): Raw message text.
+
+    Returns:
+        str: Text in which ``%``, CR, and LF cannot end or start a command.
+    """
+    return message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
 def _decode_json_object(raw: bytes) -> dict[str, object]:
     if not raw:
         return {}
     try:
-        decoded: object = yaml.safe_load(raw.decode("utf-8"))
-    except (UnicodeDecodeError, yaml.YAMLError):
+        decoded = _load_json(raw.decode("utf-8"))
+    except ValueError:
         return {}
     if not isinstance(decoded, dict):
         return {}
@@ -165,25 +181,63 @@ def _parse_report_response(resp: httpx.Response) -> ReportResponse:
     )
 
 
-def _sleep_backoff(attempt: int, options: PostOptions) -> None:
-    options.sleeper(options.base_delay_seconds * float(1 << attempt))
+def _retry_delay(attempt: int, options: PostOptions, response: httpx.Response | None) -> float:
+    """Return the backoff delay, or a capped ``Retry-After`` value in seconds."""
+    backoff = options.base_delay_seconds * float(1 << attempt)
+    if response is None or "Retry-After" not in response.headers:
+        return backoff
+    header = response.headers["Retry-After"].strip()
+    if not header.isascii() or not header.isdigit():
+        return backoff
+    return min(float(header), MAX_RETRY_AFTER_SECONDS)
+
+
+def _send_once(
+    endpoint: str,
+    content: bytes,
+    token: str,
+    client: httpx.Client,
+    timeout_seconds: float,
+) -> tuple[httpx.Response | None, str]:
+    """Send one attempt and return ``(response, retryable_error)``."""
+    try:
+        resp = client.post(
+            endpoint,
+            content=content,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            timeout=timeout_seconds,
+        )
+    except httpx.HTTPError as exc:
+        return None, f"network error ({exc.__class__.__name__})"
+    if 200 <= resp.status_code < 300:
+        return resp, ""
+    if 400 <= resp.status_code < 500 and resp.status_code != 429:
+        msg = f"Forseti ingest rejected report with HTTP {resp.status_code}"
+        raise ReportError(msg)
+    return resp, f"HTTP {resp.status_code}"
 
 
 def post_report(
     *,
     url: str,
-    oidc_token: str,
+    token_provider: Callable[[], str],
     payload: dict[str, object],
     client: httpx.Client,
     options: PostOptions | None = None,
 ) -> ReportResponse:
-    """POST a v1 report payload to Forseti with exponential backoff on 5xx/network errors.
+    """POST a v1 report payload to Forseti, retrying 429, 5xx, and network errors.
 
-    Client errors (4xx) fail immediately without retry.
+    The tracker accepts each OIDC token once. A lost response can hide a report
+    that was stored, so every attempt asks ``token_provider`` for a new token.
+    Other client errors (4xx) fail immediately without retry.
 
     Args:
         url (str): Forseti ingest URL (normalized via :func:`normalize_ingest_url`).
-        oidc_token (str): Signed GitHub Actions OIDC bearer token.
+        token_provider (Callable[[], str]): Returns a new OIDC bearer token per call.
         payload (dict[str, object]): Report payload v1 dictionary.
         client (httpx.Client): Configured ``httpx.Client`` instance.
         options (PostOptions | None): Optional timeout and retry configuration.
@@ -192,42 +246,21 @@ def post_report(
         ReportResponse: Parsed response from the Forseti ingest endpoint.
 
     Raises:
-        ReportError: On any 4xx error or after exhausting retries on 5xx/network errors.
+        ReportError: On a non-retryable 4xx error or after exhausting retries.
     """
     opts = options or PostOptions()
     endpoint = normalize_ingest_url(url)
-    headers = {
-        "Authorization": f"Bearer {oidc_token}",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
+    content = json.dumps(payload).encode("utf-8")
 
     last_error = "unknown error"
     for attempt in range(opts.max_retries + 1):
-        try:
-            resp = client.post(
-                endpoint,
-                content=json.dumps(payload).encode("utf-8"),
-                headers=headers,
-                timeout=opts.timeout_seconds,
-            )
-        except httpx.HTTPError as exc:
-            last_error = f"network error ({exc.__class__.__name__})"
-            if attempt < opts.max_retries:
-                _sleep_backoff(attempt, opts)
-                continue
-            msg = f"Forseti ingest failed after {opts.max_retries + 1} attempts: {last_error}"
-            raise ReportError(msg) from exc
-
-        if 200 <= resp.status_code < 300:
+        resp, last_error = _send_once(
+            endpoint, content, token_provider(), client, opts.timeout_seconds
+        )
+        if resp is not None and not last_error:
             return _parse_report_response(resp)
-        if 400 <= resp.status_code < 500:
-            msg = f"Forseti ingest rejected report with HTTP {resp.status_code}"
-            raise ReportError(msg)
-
-        last_error = f"HTTP {resp.status_code}"
         if attempt < opts.max_retries:
-            _sleep_backoff(attempt, opts)
+            opts.sleeper(_retry_delay(attempt, opts, resp))
 
     msg = f"Forseti ingest failed after {opts.max_retries + 1} attempts: {last_error}"
     raise ReportError(msg)

@@ -36,7 +36,7 @@ def test_post_report_retries_5xx_and_network_then_succeeds() -> None:
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         resp = post_report(
             url="https://forseti.example",
-            oidc_token="tok",
+            token_provider=lambda: "tok",
             payload={"schema_version": 1},
             client=client,
             options=PostOptions(timeout_seconds=5.0, sleeper=delays.append),
@@ -71,7 +71,13 @@ def test_post_report_no_retry_on_4xx_and_exhausts_retries() -> None:
             httpx.Client(transport=httpx.MockTransport(handler)) as client,
             pytest.raises(ReportError, match=match),
         ):
-            post_report(url=url, oidc_token="tok", payload={}, client=client, options=_no_sleep())
+            post_report(
+                url=url,
+                token_provider=lambda: "tok",
+                payload={},
+                client=client,
+                options=_no_sleep(),
+            )
     assert calls == 1
 
 
@@ -81,14 +87,14 @@ def test_post_report_handles_empty_or_non_dict_body() -> None:
     with httpx.Client(
         transport=httpx.MockTransport(lambda _r: httpx.Response(202, content=b""))
     ) as client:
-        resp = post_report(url=url, oidc_token="tok", payload={}, client=client)
+        resp = post_report(url=url, token_provider=lambda: "tok", payload={}, client=client)
     assert resp.status_code == 202
     assert not resp.findings_summary
 
     with httpx.Client(
         transport=httpx.MockTransport(lambda _r: httpx.Response(200, json=["unexpected"]))
     ) as client:
-        resp2 = post_report(url=url, oidc_token="tok", payload={}, client=client)
+        resp2 = post_report(url=url, token_provider=lambda: "tok", payload={}, client=client)
     assert resp2.status_code == 200
     assert resp2.report_id == ""
 
@@ -104,7 +110,10 @@ def test_normalize_ingest_url_and_invalid_json() -> None:
         transport=httpx.MockTransport(lambda _r: httpx.Response(200, content=b"{bad"))
     ) as client:
         resp = post_report(
-            url="https://forseti.example/forseti", oidc_token="tok", payload={}, client=client
+            url="https://forseti.example/forseti",
+            token_provider=lambda: "tok",
+            payload={},
+            client=client,
         )
     assert resp.status_code == 200
     assert resp.report_id == ""

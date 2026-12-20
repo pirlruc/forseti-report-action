@@ -6,6 +6,7 @@ GitHub composite action that reports a repository's `docs/guardrail-deviations.y
 
 - Authenticates using GitHub Actions OIDC (`id-token: write`) with no long-lived secrets ([CI-038](https://github.com/pirlruc/guardrails/blob/1.21.0/ci/guardrails.md)).
 - Reads the `docs/guardrails` gitlink via `git ls-tree HEAD` without checking out private submodules.
+- Retries HTTP 429, 5xx, and network errors with a new OIDC token per attempt.
 - Non-blocking by default (`fail-on-error: 'false'`): tracker outages emit a warning and do not fail a release.
 - Masks the OIDC token with `::add-mask::` and writes a summary table to `$GITHUB_STEP_SUMMARY`.
 
@@ -28,7 +29,7 @@ jobs:
       - uses: actions/checkout@<sha>
         with:
           persist-credentials: false
-      - uses: pirlruc/forseti-report-action@<sha> # v1.0.0
+      - uses: pirlruc/forseti-report-action@<sha> # v1.0.2
         with:
           url: ${{ vars.FORSETI_URL }}
 ```

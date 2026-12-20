@@ -15,7 +15,9 @@ class MockForsetiState:
 
     def __init__(self, expected_request_token: str = "fake-request-token") -> None:
         self.expected_request_token = expected_request_token
-        self.minted_token = "mock.oidc.jwt"
+        self.minted = 0
+        self.unused_tokens: set[str] = set()
+        self.faults: list[str] = []
         self.seen_hashes: set[str] = set()
         self.received_payloads: list[dict[str, object]] = []
 
@@ -43,7 +45,10 @@ class _MockHandler(BaseHTTPRequestHandler):
         if not parse_qs(query).get("audience"):
             self._send_json(400, {"error": "missing audience"})
             return
-        self._send_json(200, {"value": self.state.minted_token})
+        self.state.minted += 1
+        token = f"mock.oidc.jwt-{self.state.minted}"
+        self.state.unused_tokens.add(token)
+        self._send_json(200, {"value": token})
 
     def do_GET(self) -> None:
         """Handle GET requests for healthz, OIDC token minting, and recorded requests."""
@@ -65,25 +70,34 @@ class _MockHandler(BaseHTTPRequestHandler):
             return
         self._send_json(404, {"error": "not found"})
 
+    def _read_payload(self) -> dict[str, object]:
+        length = int(self.headers.get("Content-Length", "0"))
+        decoded: object = yaml.safe_load(self.rfile.read(length).decode("utf-8"))
+        return {str(k): v for k, v in decoded.items()} if isinstance(decoded, dict) else {}
+
     def do_POST(self) -> None:
         """Handle POST requests to the mock Forseti report ingest endpoint."""
         parsed = urlparse(self.path)
         if parsed.path != "/api/v1/reports":
             self._send_json(404, {"error": "not found"})
             return
-        auth = self.headers.get("Authorization", "")
-        if auth != f"Bearer {self.state.minted_token}":
-            self._send_json(401, {"error": "invalid bearer token"})
+        token = self.headers.get("Authorization", "").removeprefix("Bearer ")
+        if token not in self.state.unused_tokens:
+            self._send_json(401, {"error": "invalid or replayed bearer token"})
             return
-        length = int(self.headers.get("Content-Length", "0"))
-        decoded: object = yaml.safe_load(self.rfile.read(length).decode("utf-8"))
-        payload: dict[str, object] = (
-            {str(k): v for k, v in decoded.items()} if isinstance(decoded, dict) else {}
-        )
+        self.state.unused_tokens.remove(token)
+        payload = self._read_payload()
+        fault = self.state.faults.pop(0) if self.state.faults else ""
+        if fault == "rate-limit":
+            self._send_json(429, {"error": "rate_limited"})
+            return
         self.state.received_payloads.append(payload)
         digest = str(payload.get("deviations_file_sha256", ""))
         code = 200 if digest in self.state.seen_hashes else 201
         self.state.seen_hashes.add(digest)
+        if fault == "drop":
+            self.close_connection = True
+            return
         self._send_json(
             code,
             {

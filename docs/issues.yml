@@ -130,3 +130,52 @@ milestones:
               - CI-008
               - CI-034
               - PY-TEST-002
+
+      - id: FRA-ACTION-003
+        status: done
+        title: Make report retries safe and release signed assets (v1.0.2)
+        decision: >-
+          In the context of reporting deviations at tag time, facing a tracker
+          that accepts each OIDC token once, we decided to request a new token
+          for every attempt and to retry HTTP 429, to achieve retries that
+          confirm a report whose response was lost, accepting one extra token
+          request per retry.
+        overview:
+          problem: >-
+            A retry after a lost response reused its token and was rejected as
+            a replay. HTTP 429 was not retried, the skip flag leaked into later
+            steps, annotations were not escaped, the reported version was
+            stale, and v1.0.1 was released without signed assets.
+          goal: >-
+            Ship v1.0.2 with safe retries and a release whose assets are signed.
+        acceptance_criteria:
+          - A report whose first response is lost succeeds on retry with a new token
+          - HTTP 429 is retried and Retry-After is capped at 60 seconds
+          - Annotation messages escape percent, CR, and LF
+          - The generator version equals the released version
+          - The v1.0.2 release run is green and its assets are signed
+        guardrail_refs:
+          - CI-008
+          - CI-034
+          - PY-TEST-002
+          - REL-PUB-001
+          - REL-PUB-007
+          - SC-SIGN-001
+        tasks:
+          - id: FRA-ACTION-003-T1
+            status: done
+            title: Fix retries, annotations, the skip flag, and version reporting
+            instructions:
+              files:
+                - action.yml
+                - src/forseti_report/client.py
+                - src/forseti_report/__main__.py
+                - tests/test_cli_retry.py
+                - tests/test_cli_faults.py
+                - tests/test_cli_output.py
+            verification:
+              - sh scripts/check-ci-local.sh
+            guardrail_refs:
+              - CI-008
+              - PY-TEST-002
+              - REL-PUB-007

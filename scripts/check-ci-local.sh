@@ -110,7 +110,8 @@ uv run python scripts/validate-yaml.py --root "${ROOT}" \
 	.github/config/zizmor.yml \
 	.github/dependabot.yml \
 	.github/workflows/ci.yml \
-	.github/workflows/release.yml
+	.github/workflows/release.yml \
+	.github/workflows/scorecard.yml
 
 echo "==> markdown links"
 python3 scripts/lint-doc-links.py --root "${ROOT}"
