@@ -113,6 +113,9 @@ uv run python scripts/validate-yaml.py --root "${ROOT}" \
 	.github/workflows/release.yml \
 	.github/workflows/scorecard.yml
 
+echo "==> reusable workflow callers"
+uv run python .github/scaffold/scripts/check-reusable-callers.py .github/workflows/*.yml
+
 echo "==> markdown links"
 python3 scripts/lint-doc-links.py --root "${ROOT}"
 
