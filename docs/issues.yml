@@ -179,3 +179,16 @@ milestones:
               - CI-008
               - PY-TEST-002
               - REL-PUB-007
+          - id: FRA-ACTION-003-T2
+            status: done
+            title: Make the scheduled workflows start
+            instructions:
+              files:
+                - .github/workflows/scorecard.yml
+                - scripts/check-ci-local.sh
+            verification:
+              - check-reusable-callers.py fails before the change and passes after
+              - a manual run of each scheduled workflow on main succeeds
+            guardrail_refs:
+              - CI-008
+              - CI-034

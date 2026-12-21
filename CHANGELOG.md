@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+### Fixed
+
+- The scheduled Scorecard workflow starts. GitHub rejected it, because the caller did not match the reusable workflow. The local checks now compare every caller with its pinned workflow.
+
 ## [1.0.2] - 2026-12-20
 
 `v1.0.1` has no signed assets, because its GitHub Release existed before the release workflow ran. Use `v1.0.2` instead.
